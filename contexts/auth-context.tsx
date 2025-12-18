@@ -1,7 +1,9 @@
+// contexts/auth-context.tsx
+// ⭐ ADDED: changePassword function for logged-in users
+
 "use client"
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
-
 import {
   type User as FirebaseUser,
   createUserWithEmailAndPassword,
@@ -11,8 +13,11 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
   updateProfile,
+  sendPasswordResetEmail,
+  updatePassword, // ⭐ NEW IMPORT
+  EmailAuthProvider, // ⭐ NEW IMPORT
+  reauthenticateWithCredential, // ⭐ NEW IMPORT
 } from "firebase/auth"
-
 import { auth } from "@/lib/firebase"
 import { createUser, getUserById } from "@/lib/firestore"
 import type { User } from "@/lib/types"
@@ -27,6 +32,8 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>
   loginWithGoogle: () => Promise<void>
   logout: () => Promise<void>
+  resetPassword: (email: string) => Promise<void>
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void> // ⭐ NEW FUNCTION
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -41,11 +48,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(firebaseUser)
       
       if (firebaseUser) {
-        // Fetch user profile from Firestore
         try {
           console.log("🔍 Fetching user profile for:", firebaseUser.uid)
-          
-          // Add a longer delay to ensure auth token has propagated
           await new Promise(resolve => setTimeout(resolve, 1000))
           
           const profile = await getUserById(firebaseUser.uid)
@@ -63,7 +67,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               role: "user",
             }
             
-            // Try multiple times with increasing delays
             let attempts = 0
             const maxAttempts = 3
             
@@ -74,20 +77,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 
                 const createdProfile = await getUserById(firebaseUser.uid)
                 setUserProfile(createdProfile)
-                break // Success, exit loop
+                break
                 
               } catch (createError: any) {
                 attempts++
                 console.error(`❌ Attempt ${attempts} failed:`, createError.code)
                 
                 if (attempts < maxAttempts) {
-                  // Wait before retrying (exponential backoff)
                   const delay = 1000 * attempts
                   console.log(`⏳ Retrying in ${delay}ms...`)
                   await new Promise(resolve => setTimeout(resolve, delay))
                 } else {
                   console.error("❌ Max attempts reached. Profile creation failed.")
-                  // Don't throw - let user continue, they can try again later
                 }
               }
             }
@@ -109,7 +110,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       console.log("🚀 Starting sign up process...")
       
-      // Validate email domain before proceeding
       const emailValidation = validateEmail(email)
       if (!emailValidation.isValid) {
         throw new Error(emailValidation.error || "Invalid email address")
@@ -121,7 +121,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await updateProfile(userCredential.user, { displayName: name })
       console.log("✅ Profile updated")
 
-      // Wait for auth to propagate
       await new Promise(resolve => setTimeout(resolve, 1000))
 
       console.log("📝 Creating Firestore document...")
@@ -142,7 +141,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const login = async (email: string, password: string) => {
-    // Validate email domain
     const emailValidation = validateEmail(email)
     if (!emailValidation.isValid) {
       throw new Error(emailValidation.error || "Invalid email address")
@@ -181,8 +179,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const result = await signInWithPopup(auth, provider)
       console.log("✅ Google authentication successful:", result.user.email)
 
-      // Don't do anything here - let onAuthStateChanged handle it
-      // Just wait a bit for the state change to trigger
       await new Promise(resolve => setTimeout(resolve, 1500))
       
       console.log("✅ Google sign-in flow complete")
@@ -190,13 +186,67 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error: any) {
       console.error("❌ Google login error:", error.code, error.message)
       
-      // Provide better error messages
       if (error.code === 'auth/popup-closed-by-user') {
         throw new Error("Sign-in cancelled. Please try again.")
       } else if (error.code === 'auth/popup-blocked') {
         throw new Error("Pop-up was blocked. Please allow pop-ups for this site.")
       } else if (error.code === 'auth/cancelled-popup-request') {
         throw new Error("Another sign-in popup is open. Please close it first.")
+      }
+      
+      throw error
+    }
+  }
+
+  const resetPassword = async (email: string) => {
+    try {
+      console.log("📧 Sending password reset email to:", email)
+      
+      const emailValidation = validateEmail(email)
+      if (!emailValidation.isValid) {
+        throw new Error(emailValidation.error || "Invalid email address")
+      }
+      
+      await sendPasswordResetEmail(auth, email)
+      console.log("✅ Password reset email sent successfully")
+    } catch (error: any) {
+      console.error("❌ Password reset error:", error.code, error.message)
+      throw error
+    }
+  }
+
+  // ⭐ NEW FUNCTION - Change Password for Logged-In Users
+  const changePassword = async (currentPassword: string, newPassword: string) => {
+    try {
+      if (!user || !user.email) {
+        throw new Error("No user logged in")
+      }
+
+      console.log("🔐 Starting password change process...")
+
+      // Step 1: Re-authenticate user with current password
+      // This is required by Firebase for sensitive operations
+      const credential = EmailAuthProvider.credential(user.email, currentPassword)
+      
+      console.log("🔑 Re-authenticating user...")
+      await reauthenticateWithCredential(user, credential)
+      console.log("✅ Re-authentication successful")
+
+      // Step 2: Update to new password
+      console.log("🔄 Updating password...")
+      await updatePassword(user, newPassword)
+      console.log("✅ Password updated successfully")
+
+    } catch (error: any) {
+      console.error("❌ Change password error:", error.code, error.message)
+      
+      // Provide better error messages
+      if (error.code === 'auth/wrong-password') {
+        throw new Error("Current password is incorrect")
+      } else if (error.code === 'auth/weak-password') {
+        throw new Error("New password is too weak. Must be at least 6 characters")
+      } else if (error.code === 'auth/requires-recent-login') {
+        throw new Error("For security, please log out and log back in before changing your password")
       }
       
       throw error
@@ -214,6 +264,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     login,
     logout,
     loginWithGoogle,
+    resetPassword,
+    changePassword, // ⭐ ADD TO CONTEXT VALUE
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

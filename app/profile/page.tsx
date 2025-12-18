@@ -33,18 +33,20 @@ export default function ProfilePage() {
   }
 
   return (
-    <main className="min-h-screen bg-gray-50">
+    <main className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex flex-col">
       <Navbar />
-      <section className="py-12 bg-gray-50">
-        <div className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Header */}
-          <div className="mb-12">
-            <h1 className="text-3xl font-bold text-gray-900">Profile Settings</h1>
-            <p className="text-gray-600 mt-2">Manage and update your personal information</p>
+      <section className="flex-grow py-12 flex items-center justify-center">
+        <div className="w-full max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 relative">
+
+          <div className="absolute top-10 left-10 w-72 h-72 bg-emerald-500/10 rounded-full blur-3xl animate-pulse" />
+          <div className="absolute bottom-10 right-10 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl animate-pulse" style={{ animationDelay: "1s" }} />
+
+          <div className="mb-12 relative z-10 text-center">
+            <h1 className="text-3xl sm:text-4xl font-bold text-white">Profile Settings</h1>
+            <p className="text-slate-300 mt-2">Manage and update your personal information</p>
           </div>
 
-          {/* Form Card */}
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-8">
+          <div className="bg-slate-800/50 backdrop-blur-xl border border-slate-700/50 rounded-2xl p-8 relative z-10">
             <ProfileForm userProfile={userProfile} />
           </div>
         </div>

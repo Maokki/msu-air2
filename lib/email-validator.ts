@@ -27,6 +27,8 @@ const VALID_EMAIL_DOMAINS = [
   'edu',
   'ac.uk',
   'edu.ph',
+
+  'example.com', // For testing purposes
 ]
 
 /**

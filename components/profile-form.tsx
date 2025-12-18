@@ -1,11 +1,13 @@
 "use client"
 
 import type React from "react"
-import { useState } from "react"
+import { useState, useRef, useLayoutEffect } from "react"
 import { useAuth } from "@/contexts/auth-context"
 import { useRouter } from "next/navigation"
 import { updateUser } from "@/lib/firestore"
 import type { User } from "@/lib/types"
+import { AlertCircle, Mail, Calendar, Users } from "lucide-react"
+import gsap from "gsap"
 
 interface ProfileFormProps {
   userProfile: User
@@ -13,10 +15,9 @@ interface ProfileFormProps {
 
 function SuccessModal({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   if (!isOpen) return null
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
-      <div className="bg-white rounded-lg shadow-xl p-8 max-w-sm mx-4 animate-in fade-in zoom-in duration-300">
+      <div className="bg-white rounded-xl shadow-xl p-8 max-w-sm mx-4 animate-in fade-in zoom-in duration-300">
         <div className="text-center space-y-4">
           <div className="mx-auto w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center">
             <svg className="w-8 h-8 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -44,14 +45,32 @@ export function ProfileForm({ userProfile }: ProfileFormProps) {
     phone: userProfile.phone || "",
     passport: userProfile.passport || "",
     email: userProfile.email || "",
+    dateOfBirth: userProfile.dateOfBirth || "",
+    gender: userProfile.gender || ("" as const),
   })
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Animation refs
+  const containerRef = useRef(null)
+  const formRef = useRef<HTMLFormElement>(null)
+  const inputRefs = useRef<(HTMLDivElement | null)[]>([])
+
+  useLayoutEffect(() => {
+    const ctx = gsap.context(() => {
+      gsap.from(formRef.current, { opacity: 0, y: 20, duration: 0.6, ease: "power3.out" })
+      gsap.from(inputRefs.current.filter(Boolean), {
+        opacity: 0,
+        x: -20,
+        stagger: 0.1,
+        duration: 0.4,
+        ease: "power2.out",
+      })
+    }, containerRef)
+    return () => ctx.revert()
+  }, [])
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }))
+    setFormData((prev) => ({ ...prev, [name]: value }))
     setError(null)
   }
 
@@ -61,20 +80,16 @@ export function ProfileForm({ userProfile }: ProfileFormProps) {
     setError(null)
 
     try {
-      if (!user) {
-        throw new Error("User not authenticated")
-      }
-
+      if (!user) throw new Error("User not authenticated")
       await updateUser(user.uid, {
         displayName: formData.displayName,
         phone: formData.phone,
         passport: formData.passport,
+        dateOfBirth: formData.dateOfBirth,
+        gender: formData.gender || undefined,
       })
-
       setShowSuccess(true)
-      setTimeout(() => {
-        router.push("/")
-      }, 2000)
+      setTimeout(() => router.push("/"), 2000)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update profile")
     } finally {
@@ -83,117 +98,114 @@ export function ProfileForm({ userProfile }: ProfileFormProps) {
   }
 
   return (
-    <>
-      <SuccessModal isOpen={showSuccess} onClose={() => setShowSuccess(false)} />
+      <div className="p-6 border-slate-700/50 rounded-2xl">
+        <h1 className="text-2xl font-bold text-white text-center mb-6">Edit Profile</h1>
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Full Name */}
-        <div className="space-y-2">
-          <label htmlFor="displayName" className="block text-sm font-semibold text-gray-900">
-            Full Name
-          </label>
-          <input
-            type="text"
-            id="displayName"
-            name="displayName"
-            value={formData.displayName}
-            onChange={handleChange}
-            className="w-full px-4 py-3 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition"
-            placeholder="John Doe"
-          />
-          <p className="text-xs text-gray-500">Your name as it appears in your identification documents</p>
-        </div>
+        <SuccessModal isOpen={showSuccess} onClose={() => setShowSuccess(false)} />
 
-        {/* Email */}
-        <div className="space-y-2">
-          <label htmlFor="email" className="block text-sm font-semibold text-gray-900">
-            Email Address
-          </label>
-          <input
-            type="email"
-            id="email"
-            name="email"
-            value={formData.email}
-            disabled
-            className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg text-gray-600 cursor-not-allowed opacity-60"
-          />
-          <p className="text-xs text-gray-500">
-            Email cannot be changed.{" "}
-            <a href="#" className="text-emerald-600 hover:text-emerald-700 font-medium">
-              Contact support
-            </a>{" "}
-            for email changes.
-          </p>
-        </div>
-
-        {/* Phone */}
-        <div className="space-y-2">
-          <label htmlFor="phone" className="block text-sm font-semibold text-gray-900">
-            Phone Number
-          </label>
-          <input
-            type="tel"
-            id="phone"
-            name="phone"
-            value={formData.phone}
-            onChange={handleChange}
-            className="w-full px-4 py-3 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition"
-            placeholder="+1 (555) 123-4567"
-          />
-          <p className="text-xs text-gray-500">Used for booking confirmations and contact purposes</p>
-        </div>
-
-        {/* Passport */}
-        <div className="space-y-2">
-          <label htmlFor="passport" className="block text-sm font-semibold text-gray-900">
-            Passport Number
-          </label>
-          <input
-            type="text"
-            id="passport"
-            name="passport"
-            value={formData.passport}
-            onChange={handleChange}
-            className="w-full px-4 py-3 bg-white border border-gray-300 rounded-lg text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition"
-            placeholder="ABC123456"
-          />
-          <p className="text-xs text-gray-500">Required for international flight bookings and identification</p>
-        </div>
-
-        {/* Error Message */}
-        {error && (
-          <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
-            <p className="text-sm text-red-800 font-medium">{error}</p>
+        <form ref={formRef} onSubmit={handleSubmit} className="space-y-5">
+          {/* Display Name */}
+          <div ref={(el) => { inputRefs.current[0] = el }} className="relative">
+            <label className="block text-sm text-slate-300 mb-1">Full Name</label>
+            <input
+              type="text"
+              name="displayName"
+              value={formData.displayName}
+              onChange={handleChange}
+              placeholder="John Doe"
+              className="w-full pl-4 py-3 bg-slate-700/50 border border-slate-600 rounded-xl text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all duration-200"
+            />
           </div>
-        )}
 
-        {/* Action Buttons */}
-        <div className="flex items-center justify-end gap-3 pt-6 border-t border-gray-200">
-          <button
-            type="button"
-            onClick={() => router.back()}
-            className="px-6 py-3 text-gray-900 font-semibold rounded-lg border border-gray-300 hover:bg-gray-50 transition"
-          >
-            Cancel
-          </button>
+          {/* Email */}
+          <div ref={(el) => { inputRefs.current[1] = el }} className="relative">
+            <label className="block text-sm text-slate-300 mb-1">Email</label>
+            <input
+              type="email"
+              name="email"
+              value={formData.email}
+              disabled
+              className="w-full pl-4 py-3 bg-slate-700/30 border border-slate-600 rounded-xl text-slate-400 cursor-not-allowed"
+            />
+          </div>
+
+          {/* Date of Birth */}
+          <div ref={(el) => { inputRefs.current[2] = el }} className="relative">
+            <label className="block text-sm text-slate-300 mb-1">Date of Birth</label>
+            <input
+              type="date"
+              name="dateOfBirth"
+              value={formData.dateOfBirth}
+              onChange={handleChange}
+              max={new Date().toISOString().split("T")[0]}
+              className="w-full pl-4 pr-4 py-3 bg-slate-700/50 border border-slate-600 rounded-xl text-white placeholder:text-slate-40 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all duration-200"
+            />
+          </div>
+
+          {/* Gender */}
+          <div ref={(el) => { inputRefs.current[3] = el }} className="relative">
+            <label className="block text-sm text-slate-300 mb-1">Gender</label>
+            <select
+              name="gender"
+              value={formData.gender}
+              onChange={handleChange}
+              className="w-full pl-4 pr-8 py-3 bg-slate-700/50 border border-slate-600 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all duration-200 appearance-none cursor-pointer"
+            >
+              <option value="">Select gender</option>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+              <option value="other">Other</option>
+              <option value="prefer-not-to-say">Prefer not to say</option>
+            </select>
+            <div className="absolute right-5 top-1/2 -translate-y pointer-events-none">
+              <svg className="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
+          </div>
+
+          {/* Phone */}
+          <div ref={(el) => { inputRefs.current[4] = el }} className="relative">
+            <label className="block text-sm text-slate-300 mb-1">Phone</label>
+            <input
+              type="tel"
+              name="phone"
+              value={formData.phone}
+              onChange={handleChange}
+              placeholder="+1 (555) 123-4567"
+              className="w-full pl-4 py-3 bg-slate-700/50 border border-slate-600 rounded-xl text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all duration-200"
+            />
+          </div>
+
+          {/* Passport */}
+          <div ref={(el) => { inputRefs.current[5] = el }} className="relative">
+            <label className="block text-sm text-slate-300 mb-1">Passport Number</label>
+            <input
+              type="text"
+              name="passport"
+              value={formData.passport}
+              onChange={handleChange}
+              placeholder="ABC123456"
+              className="w-full pl-4 py-3 bg-slate-700/50 border border-slate-600 rounded-xl text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all duration-200"
+            />
+          </div>
+
+          {/* Error */}
+          {error && (
+            <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-red-400 text-sm">
+              {error}
+            </div>
+          )}
+
+          {/* Submit */}
           <button
             type="submit"
             disabled={isLoading}
-            className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full py-3 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-xl transition-all duration-300 shadow-lg shadow-emerald-500/25"
           >
-            {isLoading ? (
-              <span className="flex items-center gap-2">
-                <svg className="w-4 h-4 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                </svg>
-                Saving...
-              </span>
-            ) : (
-              "Save Changes"
-            )}
+            {isLoading ? "Saving..." : "Save Changes"}
           </button>
-        </div>
-      </form>
-    </>
+        </form>
+      </div>
   )
 }
